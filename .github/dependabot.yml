@@ -6,7 +6,8 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # 密码学生态按「cipher 0.4 / digest 0.10」代际刻意钉版本（见 Cargo.toml 注释）：
+      # 密码学生态按「cipher 0.4 / digest 0.10」代际刻意钉版本（见 Cargo.toml 注释；
+      # rsa 0.10 / ed25519-dalek 3 / x25519-dalek 3 / p256 系 0.14 是各自的第二栈例外）：
       # 大版本跳动会静默换栈（如 chacha20 0.10 会让 zeroize 特性翻错对象、
       # aes-gcm 0.11 / sha2 0.11 会引入第二套 cipher/digest 栈），一律人工评估后再改。
       # minor / patch 照常提 PR。

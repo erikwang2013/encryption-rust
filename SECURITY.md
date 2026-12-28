@@ -37,7 +37,8 @@ Out of scope:
 
 ## Known advisories in dependencies
 
-- **RUSTSEC-2023-0071 — "Marvin" timing side channel in the `rsa` crate.** No upstream patch exists (`patched = []`; both `rsa` 0.9.x and 0.10.0-rc are affected; tracked in RustCrypto/RSA#626, #680, #702), so it is whitelisted in CI with an explicit exit condition. This library's `rsa-oaep-sha256` decrypts through `decrypt_blinded` (the mitigation direction acknowledged by the advisory), but **prefer ECDH / X25519 / Ed25519 / ML-KEM for network-exposed settings** — treat RSA-OAEP as an interop / local-use tool. This whitelist entry will be removed when the upstream fix lands or when this library drops the algorithm.
+- **RUSTSEC-2023-0071 — "Marvin" timing side channel in the `rsa` crate — resolved in 1.3.3.** `rsa` is upgraded from 0.9 to 0.10, the first upstream release containing the fix; the CI whitelist entry has been removed. `rsa-oaep-sha256` decrypt still goes through `decrypt_blinded` as defence in depth, and **for network-exposed settings prefer ECDH / X25519 / Ed25519 / ML-KEM** — treat RSA-OAEP as an interop / local-use tool.
+- **Unmaintained-only warnings — `chrono`, `chrono-tz`, `chrono-tz-build` (RUSTSEC-2026-0543 / 0555 / 0559).** Informational warnings with no vulnerability attached. They enter only through the optional `bee-rust` integration (`bee_router` → `bee_template` → `tera` 1.20) and are absent from the default dependency graph; disabling `bee-rust` removes them. `cargo audit` reports them as warnings, not failures.
 
 ## Known limitations in this library
 

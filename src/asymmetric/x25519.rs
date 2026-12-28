@@ -8,7 +8,8 @@
 //! 全零共享秘密（对方给出小阶点，如全零 u 坐标）会被拒绝为
 //! [`Error::InvalidKey`]——见 `SharedSecret::was_contributory`。
 
-use rand_core::OsRng;
+use getrandom::SysRng;
+use getrandom::rand_core::UnwrapErr;
 use x25519_dalek::{PublicKey, StaticSecret};
 
 use crate::asymmetric::KeyPairHex;
@@ -46,7 +47,7 @@ impl X25519Agreement {
 
     /// 生成密钥对（私钥 / 公钥均为 32 字节 hex）；随机源为系统 CSPRNG。
     pub fn generate_key_pair_hex() -> Result<KeyPairHex> {
-        let secret = StaticSecret::random_from_rng(OsRng);
+        let secret = StaticSecret::random_from_rng(&mut UnwrapErr(SysRng));
         Ok(KeyPairHex {
             private_key_hex: hex_encode(secret.as_bytes()),
             public_key_hex: hex_encode(PublicKey::from(&secret).as_bytes()),

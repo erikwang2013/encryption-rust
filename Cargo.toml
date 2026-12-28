@@ -2,7 +2,7 @@
 
 [package]
 name = "encryption-rust"
-version = "1.3.2"
+version = "1.3.3"
 edition = "2024"
 rust-version = "1.88"
 description = "可插拔密码学组件库的 Rust 实现：在统一契约下提供对称加密、非对称加密、哈希、密钥派生（HKDF / PBKDF2 / Argon2 / scrypt）、签名（SM2 / ECDSA / Ed25519）、密钥协商（ECDH / X25519）与后量子密钥封装（ML-KEM），包含 AES/Sodium 与国密 SM2/SM3/SM4/ZUC 等实现"
@@ -65,7 +65,8 @@ codegen-units = 1
 # 加密 / 哈希 / KDF 统一走 RustCrypto「cipher 0.4 / digest 0.10」代际 —— 与兄弟项目
 # encryptable-rust 在本机验证过的组合一致，避免与 cipher 0.5 代际混用时的 trait 不匹配。
 # 例外：sm2 / sm3 系自身封装的第二栈（digest 0.11 / elliptic-curve 0.14 / signature 3 /
-# hmac 0.13 / rfc6979 0.6 等）属其 crate 内部依赖、不外传 trait，可安全共存（见 sm2 行）。
+# hmac 0.13 / rfc6979 0.6 等）与 rsa 0.10 的第二栈（digest 0.11 / rand_core 0.10 /
+# crypto-bigint 0.7）属各自 crate 内部依赖、不外传 trait，可安全共存（见 sm2 / rsa 行）。
 zeroize = "1"                    # 密钥材质 Drop 清零（src/key.rs）
 rand_core = { version = "0.6", features = ["getrandom"] }   # 随机 IV / nonce（OsRng）
 
@@ -125,11 +126,12 @@ threefish = { version = "0.5.2", features = ["zeroize"] }  # threefish-512-cbc-h
 kuznyechik = { version = "0.8.2", features = ["zeroize"] }  # kuznyechik-256-cbc-hmac 的底层块密码
 salsa20 = { version = "0.10.2", features = ["zeroize"] }  # salsa20 流密码（crate 默认 std）
 
-# RSA-OAEP（SHA-256）非对称加解密。钉 0.9.x 线：digest 0.10 / rand_core 0.6 /
-# signature <2.3，与本库其余依赖同代（0.10-rc 属新代际，勿升）。
-# getrandom：显式打开 rand_core/getrandom，使 `rand_core::OsRng` 不依赖别处 feature 并集。
-rsa = { version = "0.9.10", features = ["getrandom"] }
-# SM2 的密钥生成与加密需要外部随机源；SysRng 即 rand_core 0.10 体系的操作系统随机
+# RSA-OAEP（SHA-256）非对称加解密。0.10 起切到 crypto-bigint 0.7 / digest 0.11 /
+# rand_core 0.10 新代际，并修复 RUSTSEC-2023-0071（Marvin 时序侧信道；0.9 线无补丁）。
+# 本库只在 src/asymmetric/rsa.rs 内部使用 rsa 类型，对外仍是 hex 字符串。
+rsa = "0.10"
+# SM2 / RSA / Ed25519 / X25519 的密钥生成与 RSA 盲化需要外部随机源；SysRng 即
+# rand_core 0.10 体系的操作系统随机（rand_core 0.6 的 OsRng 留给 cipher 0.4 代际）。
 getrandom = { version = "0.4", features = ["sys_rng"] }
 
 # 后量子 KEM（FIPS 203 ML-KEM）。代际钉死 0.2.3：0.3.x 会拉 sha3 0.11 新代际，
@@ -146,20 +148,34 @@ ml-kem = { version = "0.2.3", features = ["zeroize"] }
 p256 = { version = "0.14", features = ["ecdsa", "ecdh"] }   # ECDSA P-256（SHA-256）+ ECDH
 p384 = { version = "0.14", features = ["ecdsa", "ecdh"] }   # ECDSA P-384（SHA-384）+ ECDH
 k256 = { version = "0.14", features = ["ecdsa", "ecdh"] }   # ECDSA secp256k1（SHA-256）+ ECDH
-ed25519-dalek = { version = "2.2", features = ["rand_core"] } # Ed25519 签名（RFC 8032）
-x25519-dalek = { version = "2.0.1", features = [
+# curve25519-dalek 4.x 受 RUSTSEC-2026-0620（AVX-512 后端标量乘算术错误）影响且
+# 4.x 线无补丁，故两者均升到 3.0（统一拉 curve25519-dalek >= 5.1）。密钥生成随机源
+# 用 getrandom 的 SysRng（rand_core 0.10 体系，经 UnwrapErr 适配为 CryptoRng）。
+ed25519-dalek = { version = "3.0", features = ["rand_core"] } # Ed25519 签名（RFC 8032）
+x25519-dalek = { version = "3.0", features = [
     "static_secrets",   # 以持久私钥参与协商（本库 API 每次调用传入私钥）
     "zeroize",          # 临时私钥 / 共享秘密用完清零
     "getrandom",        # 系统 CSPRNG 生成私钥
 ] }                  # X25519 密钥协商（RFC 7748）
 
 # ── 框架集成（全部 opt-in）────────────────────────────────────────────────
-# 一律保留各框架的默认 feature：适配层要用的是它们的提取器 / 守卫 / 路由核心，
+# 原则上保留各框架的默认 feature：适配层要用的是它们的提取器 / 守卫 / 路由核心，
 # 而那几块常常挂在默认 feature 上。反正这些依赖只在用户主动开启对应 feature
 # 时才进图，且用户自己的框架依赖本来就会把默认 feature 拉进来（Cargo 取并集），
 # 在这里关掉除了让 `cargo check --features <那一个>` 编译不过之外没有收益。
+# 例外是 actix-web：默认 feature 里的 cookies 会拉入受 RUSTSEC-2026-0594 影响且
+# 无补丁的 cookie 0.16.x，http2 会拉入已 EOL 的 h2 0.3.x（RUSTSEC-2026-0258）；
+# 本适配层两者都不用，故显式剔除，其余默认 feature 照旧保留。
 axum = { version = "0.8", optional = true }
-actix-web = { version = "4", optional = true }
+actix-web = { version = "4", optional = true, default-features = false, features = [
+    "macros",
+    "compress-brotli",
+    "compress-gzip",
+    "compress-zstd",
+    "unicode",
+    "compat",
+    "ws",
+] }
 rocket = { version = "0.5", optional = true }
 poem = { version = "3", optional = true }
 salvo = { version = "1", optional = true }

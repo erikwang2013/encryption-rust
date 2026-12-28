@@ -13,7 +13,8 @@
 //! 「验签通过」，本库按防御姿态选择严格模式（诚实签名方不受影响）。
 
 use ed25519_dalek::{Signature, Signer as _, SigningKey, VerifyingKey};
-use rand_core::OsRng;
+use getrandom::SysRng;
+use getrandom::rand_core::UnwrapErr;
 
 use crate::asymmetric::KeyPairHex;
 use crate::contract::{Identified, Signer};
@@ -58,7 +59,7 @@ impl Ed25519Signer {
 
     /// 生成密钥对：私钥 = seed hex，公钥 = 裸公钥 hex；随机源为系统 CSPRNG。
     pub fn generate_key_pair_hex() -> Result<KeyPairHex> {
-        let signing_key = SigningKey::generate(&mut OsRng);
+        let signing_key = SigningKey::generate(&mut UnwrapErr(SysRng));
         Ok(KeyPairHex {
             private_key_hex: hex_encode(&signing_key.to_bytes()),
             public_key_hex: hex_encode(signing_key.verifying_key().as_bytes()),

@@ -4,6 +4,25 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.3] - 2026-12-29
+
+> 安全依赖补丁；公开 API、密文格式与派生方案均未变。按 semver 为 patch。
+
+### Security
+- **依赖漏洞清零：`cargo audit` 16 漏洞 + 5 个 yanked crate → 0 漏洞、0 yanked**（仅剩 `chrono` / `chrono-tz` / `chrono-tz-build` 三条 unmaintained 警告，只经可选 `bee-rust` → `bee_template` → `tera` 1.20 传递引入，已在 SECURITY.md 说明）：
+  - `rsa` 0.9.10 → 0.10.0，修复 RUSTSEC-2023-0071（「Marvin」时序侧信道；0.9 线无补丁）。`rsa` 0.10 切到 crypto-bigint 0.7 / digest 0.11 / rand_core 0.10 第二栈，随机源换 `getrandom::SysRng`；解密仍固定走 `decrypt_blinded` 作纵深防御
+  - `ed25519-dalek` / `x25519-dalek` 2.x → 3.0.0，`curve25519-dalek` 4.1.3 → 5.1.1，修复 RUSTSEC-2026-0620（AVX-512 后端标量乘算术错误；4.x 线无补丁）；密钥生成随机源经 `UnwrapErr(SysRng)` 适配 rand_core 0.10
+  - `actix-web` 4.15.0 → 4.25.1、`actix-http` 3.18.12 → 3.25.0，修复 RUSTSEC-2026-0446 / 0447 / 0448 / 0455 / 0552 / 0553 / 0554（请求走私、压缩请求体解压耗尽、Brotli 限额绕过、请求头超时绕过、分块 trailer 解析）。`actix-web` 改为 `default-features = false` 并显式保留原默认特性，剔除 `cookies` 与 `http2`（适配层不使用）：避开受 RUSTSEC-2026-0594 影响且无补丁的 cookie 0.16.x 与已 EOL 的 h2 0.3.x；用户自己的 actix-web 默认依赖经 feature 并集照常生效
+  - `cookie` 0.18.2 → 0.18.4（RUSTSEC-2026-0594）、`h2` 0.3.27 / 0.4.19 → 0.4.21（RUSTSEC-2026-0258；h2 0.3 随 `rocket` 0.5.5 / hyper 1.x 一并退出依赖图）、`serde_json` 1.0.151 → 1.0.157（RUSTSEC-2026-0649 / 0650 / 0659）、`url` 2.5.8 → 2.5.9（RUSTSEC-2026-0592）、`rustix` 1.1.5 → 1.1.7（RUSTSEC-2026-0486）
+  - `rocket` 0.5.1 → 0.5.5、`ecdsa` 0.17.0 → 0.17.1、`pin-project-lite` 0.2.17 → 0.2.19、`serde` / `serde_core` / `serde_derive` 1.0.229 → 1.0.230（清除 yanked 条目）；其余传递更新：`hyper` 1.13.1、`pkcs1` 0.8.0、`pkcs8` 0.11.0、`crypto-bigint` 0.7.12、`elliptic-curve` 0.14.3、`brotli` 9.1.6、`zstd` 0.14.3、`libc` 0.2.192、`chrono` 0.4.46、`syn` 3.0.12 等
+- CI audit job 移除全部漏洞白名单（`RUSTSEC-2023-0071`、`RUSTSEC-2026-0258` 已无必要）
+
+### Fixed
+- `src/asymmetric/ecdsa.rs` 模块文档修正代际漂移：确定性签名所依赖的 `ecdsa` 已是 0.17（p256/p384/k256 0.14 带入，RFC 6979 §3.2 行为经测试向量与源码复核），不再是 0.16
+
+### Changed
+- 文档同步：README（中英）RSA-OAEP 安全建议、SECURITY.md「Known advisories in dependencies」、dependabot 代际注释
+
 ## [1.3.2] - 2026-11-07
 
 > 仅 crate 元数据变更；代码、公开 API、密文格式与派生方案均未变。按 semver 为 patch。

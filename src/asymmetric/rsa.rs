@@ -16,18 +16,18 @@
 //!   2048 位是本库接受的 RSA 安全下限；**解析路径不设位宽下限**（兼容存量
 //!   密钥——历史数据可能由弱密钥加密，拒绝加载会让旧数据无法解开，风险自担；
 //!   新密钥请一律走 `generate`）。
-//! - **已知边界（RUSTSEC-2023-0071）**：上游 `rsa` crate 的「Marvin」时序侧信道
-//!   公告至今无补丁（0.9.10 与 0.10.0-rc 均受影响）。本库解密固定走
-//!   `decrypt_blinded`（公告承认的缓解方向），但**网络暴露场景建议优先
+//! - **依赖公告**：`rsa` 0.9 的「Marvin」时序侧信道（RUSTSEC-2023-0071）自 0.10.0
+//!   起已有上游补丁，本库自 1.3.3 起使用 `rsa` 0.10；解密仍固定走
+//!   `decrypt_blinded` 作纵深防御。**网络暴露场景仍建议优先
 //!   ECDH / X25519 / Ed25519 / ML-KEM**；RSA-OAEP 定位为与存量系统互通或本地使用。
 //!
 //! 对应 PHP 版：无（PHP 包未提供 RSA 实现）。
 
-use rand_core::OsRng;
+use getrandom::SysRng;
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey};
+use rsa::sha2::Sha256;
 use rsa::traits::PublicKeyParts;
-use rsa::{Oaep, RsaPrivateKey, RsaPublicKey};
-use sha2::Sha256;
+use rsa::{Oaep, PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey};
 
 use crate::contract::{AsymmetricCipher, Identified};
 use crate::error::{Error, Result};
@@ -65,7 +65,7 @@ impl RsaOaepSha256Service {
         }
 
         let ciphertext = public_key
-            .encrypt(&mut OsRng, Oaep::new::<Sha256>(), plaintext)
+            .encrypt(&mut SysRng, Oaep::<Sha256>::new(), plaintext)
             .map_err(|_| Error::EncryptionFailed { label: LABEL })?;
         Ok(hex_encode(&ciphertext))
     }
@@ -78,13 +78,13 @@ impl RsaOaepSha256Service {
 
         // 必须用 decrypt_blinded：盲化后的模幂不给时序侧信道留下可用信号。
         private_key
-            .decrypt_blinded(&mut OsRng, Oaep::new::<Sha256>(), &ciphertext)
+            .decrypt_blinded(&mut SysRng, Oaep::<Sha256>::new(), &ciphertext)
             .map_err(|_| Error::DecryptionFailed { label: LABEL })
     }
 
     /// 生成密钥对；`bits` 低于 2048（安全下限）直接拒绝。
     ///
-    /// 私钥大数由 rsa crate 自身 zeroize 清零（rsa 0.9 已依赖 zeroize），
+    /// 私钥大数由 rsa crate 自身 zeroize 清零（rsa 0.10 已依赖 zeroize），
     /// 本库不再包一层 [`crate::key::Key`]——RSA 密钥非定长。
     pub fn generate_key_pair_hex(bits: usize) -> Result<KeyPairHex> {
         if bits < MIN_KEY_BITS {
@@ -97,7 +97,7 @@ impl RsaOaepSha256Service {
             });
         }
 
-        let private_key = RsaPrivateKey::new(&mut OsRng, bits)
+        let private_key = RsaPrivateKey::new(&mut SysRng, bits)
             .map_err(|_| Error::EncryptionFailed { label: LABEL })?;
         let private_key_der = private_key
             .to_pkcs8_der()
